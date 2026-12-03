@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的投資看板（模擬練習）</title>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{--bg:#f4f6f9;--card:#fff;--ink:#1f2937;--sub:#6b7280;--line:#e5e7eb;--up:#d92d20;--down:#16a34a;--main:#1f4e79;--warn:#b45309;}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+  header{background:var(--main);color:#fff;padding:18px 20px}
+  header h1{margin:0;font-size:1.35rem}
+  header .meta{font-size:.85rem;opacity:.9;margin-top:4px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+  header button{background:#fff;color:var(--main);border:0;border-radius:6px;padding:3px 10px;font:inherit;cursor:pointer}
+  header label{cursor:pointer}
+  .demo-badge{display:inline-block;background:#fbbf24;color:#1f2937;border-radius:4px;padding:0 8px;margin-left:8px;font-size:.8rem;font-weight:bold;vertical-align:middle}
+  main{max-width:1100px;margin:0 auto;padding:16px}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .card{background:var(--card);border-radius:10px;padding:14px 16px;box-shadow:0 1px 3px rgba(0,0,0,.06);transition:box-shadow .3s}
+  .card.sim{box-shadow:0 0 0 2px #fbbf24}
+  .card .label{font-size:.85rem;color:var(--sub)}
+  .card .value{font-size:1.5rem;font-weight:bold;margin-top:2px;font-variant-numeric:tabular-nums}
+  section,.card{min-width:0}
+  section{background:var(--card);border-radius:10px;padding:16px;margin-top:16px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  section h2{margin:0 0 12px;font-size:1.1rem;border-left:4px solid var(--main);padding-left:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  .tools{display:flex;gap:8px;align-items:center;font-size:.85rem;font-weight:normal;flex-wrap:wrap}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .seg button{border:0;background:#fff;padding:3px 12px;font:inherit;cursor:pointer;color:var(--sub)}
+  .seg button.on{background:var(--main);color:#fff}
+  select{font:inherit;padding:2px 6px;border:1px solid var(--line);border-radius:6px}
+  /* 情境模擬 */
+  .sim-box{display:grid;grid-template-columns:auto 1fr auto auto;gap:12px;align-items:center}
+  .sim-box .big{font-size:1.4rem;font-weight:bold;min-width:80px;text-align:center;font-variant-numeric:tabular-nums}
+  .sim-box button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 12px;font:inherit;cursor:pointer}
+  .hint{font-size:.8rem;color:var(--warn);margin-top:6px}
+  input[type=range]{width:100%;accent-color:var(--main)}
+  /* 表格 */
+  .table-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:.92rem;white-space:nowrap}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+  th{background:#f9fafb;color:var(--sub);font-weight:normal}
+  th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+  td.flash{animation:flash .6s}
+  @keyframes flash{from{background:#fff7d6}to{background:transparent}}
+  .tag{font-size:.75rem;border-radius:4px;padding:1px 6px;background:#e0ecf8;color:var(--main)}
+  .tag.etf{background:#fdf0d5;color:#9a6700}
+  .up{color:var(--up)} .down{color:var(--down)}
+  /* 持股卡片 */
+  .hold-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+  .hc{border:1px solid var(--line);border-radius:10px;padding:12px 14px;transition:transform .2s,box-shadow .2s}
+  .hc:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.08)}
+  .hc .top{display:flex;justify-content:space-between;align-items:center}
+  .hc .name{font-weight:bold}
+  .hc .row{display:flex;justify-content:space-between;font-size:.88rem;margin-top:4px}
+  .hc .row span:first-child{color:var(--sub)}
+  .bar{height:6px;background:#eef2f6;border-radius:3px;margin-top:8px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--main);border-radius:3px;transition:width .6s}
+  .hc.etf .bar i{background:#e0a526}
+  /* 圖表 */
+  .charts{display:grid;grid-template-columns:1fr 2fr;gap:16px;margin-top:16px}
+  .charts section{margin-top:0}
+  .chart-box{position:relative;height:280px}
+  .range-row{display:flex;gap:10px;align-items:center;font-size:.85rem;color:var(--sub);margin-top:8px;white-space:nowrap}
+  /* 新聞 */
+  .news-group{margin-bottom:12px}
+  .news-group h3{font-size:.95rem;margin:0 0 4px;color:var(--main)}
+  .news-group ul{margin:0;padding-left:20px}
+  .news-group li{margin:2px 0}
+  .news-group a{color:var(--ink);text-decoration:none}
+  .news-group a:hover{text-decoration:underline}
+  .news-group small{color:var(--sub);margin-left:6px}
+  /* 自填持股 */
+  .edit-table input{width:100%;font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;text-align:right}
+  .edit-table input.txt{text-align:left}
+  .edit-table td{padding:4px 6px;border-bottom:0}
+  .edit-table th{text-align:left}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .btns button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 14px;font:inherit;cursor:pointer}
+  .btns button.primary{background:var(--main);color:#fff;border-color:var(--main)}
+  .note{font-size:.85rem;color:var(--sub);background:#f9fafb;border-radius:8px;padding:10px 12px;margin-top:8px}
+  details>summary{cursor:pointer;font-size:1.1rem;font-weight:bold;list-style:none}
+  details>summary::before{content:"▸ ";color:var(--main)}
+  details[open]>summary::before{content:"▾ "}
+  .empty-trend{display:none;align-items:center;justify-content:center;height:280px;color:var(--sub);text-align:center}
+  .error{background:#fee2e2;color:#991b1b;border-radius:8px;padding:10px 14px;margin-bottom:12px;display:none}
+  footer{text-align:center;font-size:.8rem;color:var(--sub);padding:20px 16px 30px}
+  @media (max-width:760px){
+    .cards{grid-template-columns:repeat(2,1fr)}
+    .card .value{font-size:1.2rem}
+    .charts{grid-template-columns:1fr}
+    .sim-box{grid-template-columns:1fr auto}
+    .sim-box .lbl{grid-column:1/-1}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>我的投資看板<span id="demoBadge" class="demo-badge" hidden>範例資料</span></h1>
+  <div class="meta">
+    <span>資料讀取時間：<span id="loadTime">讀取中…</span></span>
+    <button id="btnReload" type="button">↻ 重新整理資料</button>
+    <label><input type="checkbox" id="autoReload"> 每 5 分鐘自動更新</label>
+  </div>
+</header>
+<main>
+  <div id="error" class="error"></div>
+
+  <!-- 總覽卡片 -->
+  <div class="cards">
+    <div class="card" id="cCost"><div class="label">總成本</div><div class="value" id="totalCost">-</div></div>
+    <div class="card" id="cValue"><div class="label">總市值</div><div class="value" id="totalValue">-</div></div>
+    <div class="card" id="cPL"><div class="label">未實現損益</div><div class="value" id="totalPL">-</div></div>
+    <div class="card" id="cRate"><div class="label">報酬率</div><div class="value" id="totalRate">-</div></div>
+  </div>
+
+  <!-- 情境模擬拉桿 -->
+  <section>
+    <h2>情境模擬：如果整體漲跌…</h2>
+    <div class="sim-box">
+      <span class="lbl">所有持股同時</span>
+      <input type="range" id="simRange" min="-20" max="20" step="1" value="0">
+      <span class="big" id="simText">0%</span>
+      <button type="button" id="simReset">歸零</button>
+    </div>
+    <div class="hint">⚠ 假設情境練習：所有持股以相同幅度試算，不代表預測或投資建議。拉動時上方卡片、明細與配置圖會同步變化。</div>
+  </section>
+
+  <!-- 自填持股（只在範例模式出現） -->
+  <section id="editPanel" hidden>
+    <details id="editDetails">
+      <summary>自填持股（最多 6 檔，練習用）</summary>
+      <div class="table-wrap" style="margin-top:10px">
+        <table class="edit-table">
+          <thead><tr><th>代號</th><th>名稱</th><th>持有股數</th><th>平均成本</th><th>現價</th></tr></thead>
+          <tbody id="editBody"></tbody>
+        </table>
+      </div>
+      <div class="btns">
+        <button type="button" class="primary" id="btnApply">套用到看板</button>
+        <button type="button" id="btnSample">還原範例持股</button>
+        <button type="button" id="btnClear">全部清空</button>
+      </div>
+      <div class="note">
+        • 代號以 00 開頭會自動歸類為 ETF，其餘為股票；輸入範例中有的代號（2330、0050…）會自動帶出名稱與現價。<br>
+        • 這個網頁<b>本身不會抓即時股價</b>，現價請自行輸入。真正的自動報價由 Google 試算表的 GOOGLEFINANCE 負責（第 2 關）。<br>
+        • 自填資料只存在這台電腦的瀏覽器裡，不會上傳；自填模式沒有歷史資料，所以不顯示資產趨勢。
+      </div>
+    </details>
+  </section>
+
+  <!-- 持股明細 -->
+  <section>
+    <h2>持股明細
+      <span class="tools">
+        排序
+        <select id="sortBy">
+          <option value="value">市值（高→低）</option>
+          <option value="rate">報酬率（高→低）</option>
+          <option value="pl">未實現損益（高→低）</option>
+          <option value="code">代號</option>
+        </select>
+        <span class="seg"><button type="button" data-view="table" class="on">表格</button><button type="button" data-view="cards">卡片</button></span>
+      </span>
+    </h2>
+    <div class="table-wrap" id="viewTable">
+      <table>
+        <thead><tr><th>標的</th><th>類別</th><th>持有股數</th><th>平均成本</th><th>現價</th><th>市值</th><th>占比</th><th>未實現損益</th><th>報酬率</th></tr></thead>
+        <tbody id="holdingBody"></tbody>
+      </table>
+    </div>
+    <div class="hold-cards" id="viewCards" hidden></div>
+  </section>
+
+  <!-- 圖表 -->
+  <div class="charts">
+    <section><h2>資產配置</h2><div class="chart-box"><canvas id="pieChart"></canvas></div></section>
+    <section>
+      <h2>資產趨勢</h2>
+      <div class="chart-box" id="trendBox"><canvas id="lineChart"></canvas></div>
+      <div class="empty-trend" id="trendEmpty">自填模式沒有每日快照資料<br>接上試算表後，這裡會顯示每天的資產變化</div>
+      <div class="range-row" id="trendRange">顯示最近 <input type="range" id="dayRange" min="5" value="5"> <b id="dayText">-</b> 個交易日</div>
+    </section>
+  </div>
+
+  <!-- 新聞 -->
+  <section>
+    <h2>相關新聞</h2>
+    <div id="newsList"></div>
+  </section>
+</main>
+<footer>本頁為模擬資料練習，非投資建議；報價可能延遲約 20 分鐘。</footer>
+
+<script>
+// ===== 1. 設定區：把 Google 試算表「發布到網路」的 CSV 網址貼在引號內 =====
+// 三個都留空時，會顯示內建的範例資料
+const CSV_URLS = {
+  holdings: '',  // 持股彙總
+  news: '',      // 新聞
+  snapshot: ''   // 每日快照
+};
+
+// ===== 2. 範例資料（模擬數字，非真實報價） =====
+const DEMO={holdings:`標的,名稱,類別,持有股數,總成本,平均成本,現價,市值,未實現損益,報酬率
+2330 台積電,台積電,股票,150,"157,724",1051.49,1120.00,"168,000","10,276",6.5%
+2317 鴻海,鴻海,股票,300,"61,588",205.29,198.50,"59,550","-2,038",-3.3%
+2454 聯發科,聯發科,股票,30,"41,459",1381.97,1450.00,"43,500","2,041",4.9%
+2882 國泰金,國泰金,股票,500,"31,194",62.39,64.10,"32,050","856",2.7%
+0050 元大台灣50,元大台灣50,ETF,600,"35,210",58.68,61.20,"36,720","1,510",4.3%
+0056 元大高股息,元大高股息,ETF,500,"18,927",37.85,36.90,"18,450","-477",-2.5%
+00878 國泰永續高股息,國泰永續高股息,ETF,1000,"21,430",21.43,21.90,"21,900","470",2.2%`,news:`名稱,標題,連結,發布時間,來源
+台積電,（範例新聞標題）台積電 相關新聞 1，實際內容由程式自動抓取,#,2026/12/02 08:10,範例來源
+台積電,（範例新聞標題）台積電 相關新聞 2，實際內容由程式自動抓取,#,2026/12/01 08:20,範例來源
+鴻海,（範例新聞標題）鴻海 相關新聞 1，實際內容由程式自動抓取,#,2026/12/02 08:10,範例來源
+鴻海,（範例新聞標題）鴻海 相關新聞 2，實際內容由程式自動抓取,#,2026/12/01 08:20,範例來源
+聯發科,（範例新聞標題）聯發科 相關新聞 1，實際內容由程式自動抓取,#,2026/12/02 08:10,範例來源
+聯發科,（範例新聞標題）聯發科 相關新聞 2，實際內容由程式自動抓取,#,2026/12/01 08:20,範例來源
+國泰金,（範例新聞標題）國泰金 相關新聞 1，實際內容由程式自動抓取,#,2026/12/02 08:10,範例來源
+國泰金,（範例新聞標題）國泰金 相關新聞 2，實際內容由程式自動抓取,#,2026/12/01 08:20,範例來源
+元大台灣50,（範例新聞標題）元大台灣50 相關新聞 1，實際內容由程式自動抓取,#,2026/12/02 08:10,範例來源
+元大台灣50,（範例新聞標題）元大台灣50 相關新聞 2，實際內容由程式自動抓取,#,2026/12/01 08:20,範例來源`,snapshot:`日期,總成本,總市值,未實現損益,報酬率
+2026/11/03,"367,532","385,383","17,851",4.86%
+2026/11/04,"367,532","383,404","15,872",4.32%
+2026/11/05,"367,532","385,079","17,547",4.77%
+2026/11/06,"367,532","382,528","14,996",4.08%
+2026/11/09,"367,532","383,363","15,831",4.31%
+2026/11/10,"367,532","382,959","15,427",4.20%
+2026/11/11,"367,532","380,318","12,786",3.48%
+2026/11/12,"367,532","380,942","13,410",3.65%
+2026/11/13,"367,532","378,166","10,634",2.89%
+2026/11/16,"367,532","378,256","10,724",2.92%
+2026/11/17,"367,532","375,732","8,200",2.23%
+2026/11/18,"367,532","373,374","5,842",1.59%
+2026/11/19,"367,532","373,399","5,867",1.60%
+2026/11/20,"367,532","376,278","8,746",2.38%
+2026/11/23,"367,532","374,152","6,620",1.80%
+2026/11/24,"367,532","372,746","5,214",1.42%
+2026/11/25,"367,532","374,208","6,676",1.82%
+2026/11/26,"367,532","377,952","10,420",2.84%
+2026/11/27,"367,532","379,073","11,541",3.14%
+2026/11/30,"367,532","378,897","11,365",3.09%
+2026/12/01,"367,532","382,894","15,362",4.18%
+2026/12/02,"367,532","380,170","12,638",3.44%`};
+
+// ===== 3. 工具函式 =====
+// 把「1,234」「12.5%」這類文字轉成數字（試算表發布的 CSV 會帶格式）
+function toNum(v){
+  if (v === undefined || v === null || v === '') return 0;
+  const s = String(v).replace(/,/g,'').trim();
+  if (s.endsWith('%')) return parseFloat(s) / 100;
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+const fmtInt = n => Math.round(n).toLocaleString('zh-TW');
+const fmtDec = n => n.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtPct = n => (n*100).toFixed(2) + '%';
+const sign = n => n > 0 ? '+' : '';
+const cls = n => n > 0 ? 'up' : (n < 0 ? 'down' : '');   // 台股習慣：漲紅跌綠
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $ = id => document.getElementById(id);
+
+// 讀取 CSV：有網址就抓網址（加時間參數避免快取），沒有就用範例資料
+function loadCSV(key){
+  return new Promise((resolve, reject) => {
+    const url = CSV_URLS[key];
+    const opts = { header:true, skipEmptyLines:true,
+      complete: r => resolve(r.data),
+      error: e => reject(new Error(key + '：' + e.message)) };
+    if (url) Papa.parse(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { ...opts, download:true });
+    else Papa.parse(DEMO[key].trim(), opts);
+  });
+}
+
+// 數字跳動動畫：從目前顯示的值滑到新的值
+function animateNumber(el, to, formatter, colorize){
+  const from = el._val ?? 0, start = performance.now(), dur = 600;
+  el._val = to;
+  cancelAnimationFrame(el._raf);
+  const step = now => {
+    const t = Math.min((now - start) / dur, 1), ease = 1 - Math.pow(1 - t, 3);
+    const v = from + (to - from) * ease;
+    el.textContent = formatter(v);
+    if (colorize) el.className = 'value ' + cls(v);
+    if (t < 1) el._raf = requestAnimationFrame(step);
+  };
+  el._raf = requestAnimationFrame(step);
+}
+
+// ===== 4. 資料狀態 =====
+const state = { holdings: [], snapshot: [], shock: 0, view: 'table', sort: 'value', days: 0, custom: false };
+let pieChart, lineChart;
+
+// 依情境漲跌幅計算每一檔的數字
+function computeRows(){
+  const k = 1 + state.shock / 100;
+  const rows = state.holdings.map(r => {
+    const shares = toNum(r['持有股數']), cost = toNum(r['總成本']);
+    const price = toNum(r['現價']) * k, value = toNum(r['市值']) * k, pl = value - cost;
+    return { code: r['標的'], name: r['名稱'], type: r['類別'], shares, cost,
+             avg: toNum(r['平均成本']), price, value, pl, rate: cost ? pl / cost : 0 };
+  }).filter(r => r.shares > 0);
+  const total = rows.reduce((a, r) => a + r.value, 0);
+  rows.forEach(r => r.weight = total ? r.value / total : 0);
+  const key = state.sort;
+  rows.sort((a, b) => key === 'code' ? a.code.localeCompare(b.code) : b[key] - a[key]);
+  return rows;
+}
+
+// ===== 5. 畫面呈現 =====
+function renderAll(flash){
+  const rows = computeRows();
+  const cost = rows.reduce((a, r) => a + r.cost, 0);
+  const value = rows.reduce((a, r) => a + r.value, 0);
+  const pl = value - cost, rate = cost ? pl / cost : 0;
+
+  // 總覽卡片（數字跳動）
+  animateNumber($('totalCost'), cost, fmtInt);
+  animateNumber($('totalValue'), value, fmtInt);
+  animateNumber($('totalPL'), pl, v => sign(v) + fmtInt(v), true);
+  animateNumber($('totalRate'), rate, v => sign(v) + fmtPct(v), true);
+  ['cValue','cPL','cRate'].forEach(id => $(id).classList.toggle('sim', state.shock !== 0));
+
+  // 表格
+  const f = flash ? ' flash' : '';
+  $('holdingBody').innerHTML = rows.map(r => `<tr>
+      <td>${esc(r.code)}</td>
+      <td><span class="tag${r.type === 'ETF' ? ' etf' : ''}">${esc(r.type)}</span></td>
+      <td>${fmtInt(r.shares)}</td>
+      <td>${fmtDec(r.avg)}</td>
+      <td class="${f}">${fmtDec(r.price)}</td>
+      <td class="${f}">${fmtInt(r.value)}</td>
+      <td>${(r.weight*100).toFixed(1)}%</td>
+      <td class="${cls(r.pl)}${f}">${sign(r.pl)}${fmtInt(r.pl)}</td>
+      <td class="${cls(r.rate)}${f}">${sign(r.rate)}${fmtPct(r.rate)}</td>
+    </tr>`).join('');
+
+  // 卡片
+  $('viewCards').innerHTML = rows.map(r => `<div class="hc${r.type === 'ETF' ? ' etf' : ''}">
+      <div class="top"><span class="name">${esc(r.code)}</span><span class="tag${r.type === 'ETF' ? ' etf' : ''}">${esc(r.type)}</span></div>
+      <div class="row"><span>現價</span><span>${fmtDec(r.price)}</span></div>
+      <div class="row"><span>市值</span><span>${fmtInt(r.value)}</span></div>
+      <div class="row"><span>未實現損益</span><span class="${cls(r.pl)}">${sign(r.pl)}${fmtInt(r.pl)}（${sign(r.rate)}${fmtPct(r.rate)}）</span></div>
+      <div class="bar" title="占總市值 ${(r.weight*100).toFixed(1)}%"><i style="width:${(r.weight*100).toFixed(1)}%"></i></div>
+      <div class="row"><span>占總市值</span><span>${(r.weight*100).toFixed(1)}%</span></div>
+    </div>`).join('');
+
+  // 資產配置圓餅圖
+  const byType = {};
+  rows.forEach(r => byType[r.type] = (byType[r.type] || 0) + r.value);
+  if (!pieChart) {
+    pieChart = new Chart($('pieChart'), {
+      type: 'doughnut',
+      data: { labels: [], datasets: [{ data: [], backgroundColor: ['#1f4e79','#e0a526','#7aa6c2','#b3b3b3'] }] },
+      options: { maintainAspectRatio:false, plugins: { legend:{ position:'bottom' },
+        tooltip: { callbacks: { label: c => {
+          const t = c.dataset.data.reduce((a,b) => a+b, 0);
+          return ` ${c.label}：${fmtInt(c.raw)} 元（${(c.raw/t*100).toFixed(1)}%）`; } } } } }
+    });
+  }
+  pieChart.data.labels = Object.keys(byType);
+  pieChart.data.datasets[0].data = Object.values(byType);
+  pieChart.update();
+}
+
+function renderTrend(){
+  const rows = state.snapshot.slice(-state.days);
+  const labels = rows.map(r => String(r['日期']).slice(5));
+  const val = rows.map(r => toNum(r['總市值'])), cost = rows.map(r => toNum(r['總成本']));
+  if (!lineChart) {
+    lineChart = new Chart($('lineChart'), {
+      type: 'line',
+      data: { labels, datasets: [
+        { label:'總市值', data: val, borderColor:'#1f4e79', backgroundColor:'rgba(31,78,121,.08)', fill:true, tension:.25, pointRadius:2 },
+        { label:'總成本', data: cost, borderColor:'#9ca3af', borderDash:[6,4], pointRadius:0 } ] },
+      options: { maintainAspectRatio:false, interaction:{ mode:'index', intersect:false },
+        plugins: { legend:{ position:'bottom' }, tooltip:{ callbacks:{ label: c => ` ${c.dataset.label}：${fmtInt(c.raw)} 元` } } },
+        scales: { y: { ticks: { callback: v => fmtInt(v) } } } }
+    });
+  } else {
+    lineChart.data.labels = labels;
+    lineChart.data.datasets[0].data = val;
+    lineChart.data.datasets[1].data = cost;
+    lineChart.update();
+  }
+  $('dayText').textContent = rows.length;
+}
+
+let newsRows = [];
+function renderNews(rows){
+  if (rows) newsRows = rows;
+  const names = new Set(state.holdings.map(h => h['名稱']));
+  rows = state.custom ? newsRows.filter(r => names.has(r['名稱'])) : newsRows;
+  const groups = {};
+  rows.forEach(r => (groups[r['名稱']] = groups[r['名稱']] || []).push(r));
+  $('newsList').innerHTML = Object.entries(groups).map(([name, items]) => `
+    <div class="news-group"><h3>${esc(name)}</h3><ul>
+      ${items.map(n => `<li><a href="${esc(n['連結'])}" target="_blank" rel="noopener">${esc(n['標題'])}</a>
+        <small>${esc(n['來源'])}｜${esc(n['發布時間'])}</small></li>`).join('')}
+    </ul></div>`).join('') || (state.custom ? '<p>自填的標的沒有範例新聞；接上試算表後，Google Apps Script 會依持股名稱自動抓取。</p>' : '<p>目前沒有新聞資料。</p>');
+}
+
+// ===== 6. 互動事件 =====
+$('simRange').addEventListener('input', e => {
+  state.shock = Number(e.target.value);
+  const t = $('simText');
+  t.textContent = sign(state.shock) + state.shock + '%';
+  t.className = 'big ' + cls(state.shock);
+  renderAll(false);
+});
+$('simReset').addEventListener('click', () => {
+  $('simRange').value = 0; $('simRange').dispatchEvent(new Event('input'));
+});
+$('sortBy').addEventListener('change', e => { state.sort = e.target.value; renderAll(true); });
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
+  state.view = b.dataset.view;
+  $('viewTable').hidden = state.view !== 'table';
+  $('viewCards').hidden = state.view !== 'cards';
+}));
+$('dayRange').addEventListener('input', e => { state.days = Number(e.target.value); renderTrend(); });
+$('btnReload').addEventListener('click', loadAll);
+let timer;
+$('autoReload').addEventListener('change', e => {
+  clearInterval(timer);
+  if (e.target.checked) timer = setInterval(loadAll, 5 * 60 * 1000);
+});
+
+
+// ===== 8. 自填持股（範例模式專用） =====
+const STORE_KEY = 'invest-demo-custom';
+let demoHoldings = [];      // 原始範例持股，供自動帶入名稱與現價
+const N_ROWS = 6;
+
+function lookupDemo(code){
+  return demoHoldings.find(r => String(r['標的']).split(' ')[0] === code);
+}
+function buildEditRows(list){
+  $('editBody').innerHTML = Array.from({length:N_ROWS}, (_, i) => {
+    const d = list[i] || {};
+    return `<tr>
+      <td><input class="txt" data-f="code" value="${esc(d.code||'')}" placeholder="例 2330" inputmode="numeric"></td>
+      <td><input class="txt" data-f="name" value="${esc(d.name||'')}" placeholder="名稱"></td>
+      <td><input data-f="shares" type="number" min="0" value="${d.shares??''}" placeholder="股數"></td>
+      <td><input data-f="avg" type="number" min="0" step="0.01" value="${d.avg??''}" placeholder="每股成本"></td>
+      <td><input data-f="price" type="number" min="0" step="0.01" value="${d.price??''}" placeholder="現價"></td>
+    </tr>`;
+  }).join('');
+}
+function readEditRows(){
+  return [...$('editBody').rows].map(tr => {
+    const g = f => tr.querySelector(`[data-f="${f}"]`).value.trim();
+    return { code:g('code'), name:g('name'), shares:Number(g('shares')), avg:Number(g('avg')), price:Number(g('price')) };
+  }).filter(r => r.code && r.shares > 0);
+}
+// 輸入代號後自動帶出名稱與現價
+$('editBody').addEventListener('change', e => {
+  if (e.target.dataset.f !== 'code') return;
+  const tr = e.target.closest('tr'), d = lookupDemo(e.target.value.trim());
+  if (!d) return;
+  const set = (f, v) => { const el = tr.querySelector(`[data-f="${f}"]`); if (!el.value) el.value = v; };
+  set('name', d['名稱']); set('price', toNum(d['現價'])); set('avg', toNum(d['平均成本']));
+});
+// 把自填資料轉成和 CSV 相同的欄位格式
+function toHoldingRows(list){
+  return list.map(r => {
+    const cost = r.shares * r.avg, value = r.shares * r.price;
+    return { '標的': `${r.code} ${r.name}`.trim(), '名稱': r.name || r.code,
+             '類別': r.code.startsWith('00') ? 'ETF' : '股票',
+             '持有股數': r.shares, '總成本': cost, '平均成本': r.avg, '現價': r.price, '市值': value };
+  });
+}
+function setMode(custom){
+  state.custom = custom;
+  $('demoBadge').textContent = custom ? '自填資料' : '範例資料';
+  $('trendBox').style.display = custom ? 'none' : '';
+  $('trendRange').style.display = custom ? 'none' : '';
+  $('trendEmpty').style.display = custom ? 'flex' : 'none';
+}
+function applyCustom(list, save){
+  if (!list.length) { alert('請至少填一檔，代號與股數必填。'); return; }
+  const bad = list.filter(r => !(r.price > 0) || !(r.avg > 0));
+  if (bad.length) { alert('請填寫平均成本與現價：' + bad.map(r => r.code).join('、')); return; }
+  state.holdings = toHoldingRows(list);
+  setMode(true);
+  renderAll(true);
+  renderNews();
+  if (save) { try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch(e) {} }
+}
+$('btnApply').addEventListener('click', () => applyCustom(readEditRows(), true));
+$('btnSample').addEventListener('click', () => {
+  try { localStorage.removeItem(STORE_KEY); } catch(e) {}
+  buildEditRows(sampleList());
+  state.holdings = demoHoldings; setMode(false); renderAll(true); renderTrend(); renderNews();
+});
+$('btnClear').addEventListener('click', () => buildEditRows([]));
+function sampleList(){
+  return demoHoldings.slice(0, N_ROWS).map(r => {
+    const [code, ...rest] = String(r['標的']).split(' ');
+    return { code, name: rest.join(' '), shares: toNum(r['持有股數']), avg: toNum(r['平均成本']), price: toNum(r['現價']) };
+  });
+}
+
+// ===== 7. 讀取全部資料 =====
+async function loadAll(){
+  $('demoBadge').hidden = !!(CSV_URLS.holdings || CSV_URLS.news || CSV_URLS.snapshot);
+  const errors = [];
+  const demoMode = !(CSV_URLS.holdings || CSV_URLS.news || CSV_URLS.snapshot);
+  try {
+    state.holdings = await loadCSV('holdings');
+    if (demoMode) {
+      demoHoldings = state.holdings;
+      $('editPanel').hidden = false;
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch(e) {}
+      buildEditRows(saved || sampleList());
+      if (saved && saved.length) { state.holdings = toHoldingRows(saved); setMode(true); }
+    }
+    renderAll(true);
+  }
+  catch (e) { errors.push('「持股彙總」'); }
+  try {
+    state.snapshot = await loadCSV('snapshot');
+    const n = state.snapshot.length, r = $('dayRange');
+    r.max = Math.max(n, 5);
+    if (!state.days || state.days > n) { state.days = n; r.value = n; }
+    renderTrend();
+  } catch (e) { errors.push('「每日快照」'); }
+  try { renderNews(await loadCSV('news')); }
+  catch (e) { errors.push('「新聞」'); }
+  const box = $('error');
+  box.style.display = errors.length ? 'block' : 'none';
+  box.textContent = errors.length ? errors.join('、') + ' 讀取失敗，請確認 CSV 網址是否正確、該工作表是否已發布到網路。' : '';
+  $('loadTime').textContent = new Date().toLocaleString('zh-TW', { hour12:false });
+}
+loadAll();
+</script>
+</body>
+</html>
